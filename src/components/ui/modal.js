@@ -2,66 +2,74 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
+import { useEffect } from "react";
+import { cn } from "@/lib/utils";
 
 export function Modal({
   isOpen,
   onClose,
   title,
+  description,
   children,
   className = "",
   showCloseButton = true,
 }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => e.key === "Escape" && onClose?.();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
+
   return (
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200]"
+            transition={{ duration: 0.15 }}
+            className="fixed inset-0 bg-black/70 z-[200]"
             onClick={onClose}
           />
-
-          {/* Modal */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
+            initial={{ opacity: 0, scale: 0.98, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-            className="fixed inset-0 z-[201] flex items-center justify-center p-4"
+            exit={{ opacity: 0, scale: 0.98, y: 8 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            className="fixed inset-0 z-[201] flex items-center justify-center p-4 pointer-events-none"
           >
             <div
               role="dialog"
               aria-modal="true"
-              className={`relative w-full max-w-4xl max-h-[90vh] bg-slate-900/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl shadow-black/50 overflow-visible ${className}`}
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
-              {/* Floating Close Button */}
-              {showCloseButton && (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="absolute -top-4 -right-4 z-10 p-2.5 rounded-lg bg-slate-900/95 backdrop-blur-2xl border border-white/10 hover:bg-slate-800 text-white/50 hover:text-white transition-all shadow-lg"
-                >
-                  <X size={20} />
-                </button>
+              aria-label={title || undefined}
+              className={cn(
+                "pointer-events-auto relative w-full max-w-4xl max-h-[90vh] flex flex-col bg-card border rounded-xl shadow-2xl shadow-black/50",
+                className
               )}
-
-              {/* Header */}
-              {title && (
-                <div className="p-6 border-b border-white/5">
-                  <h2 className="text-2xl font-black text-white uppercase tracking-tighter">
-                    {title}
-                  </h2>
+            >
+              {(title || showCloseButton) && (
+                <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
+                  <div>
+                    {title && <h2 className="text-base font-semibold">{title}</h2>}
+                    {description && (
+                      <p className="text-sm text-muted-foreground mt-1">{description}</p>
+                    )}
+                  </div>
+                  {showCloseButton && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Close"
+                      className="-mr-2 -mt-1 p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-white/5 transition-colors"
+                    >
+                      <X size={18} />
+                    </button>
+                  )}
                 </div>
               )}
-
-              {/* Content */}
-              <div className="overflow-y-auto max-h-[calc(90vh-8rem)]">{children}</div>
+              <div className="overflow-y-auto px-6 pb-6">{children}</div>
             </div>
           </motion.div>
         </>

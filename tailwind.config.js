@@ -17,9 +17,15 @@ module.exports = {
     extend: {
       fontFamily: {
         sans: ["var(--font-sans)", ...fontFamily.sans],
+        mono: ["var(--font-mono)", ...fontFamily.mono],
       },
       colors: {
         border: "hsl(var(--border))",
+        faint: "hsl(var(--faint))",
+        team: {
+          blue: "hsl(var(--team-blue))",
+          red: "hsl(var(--team-red))",
+        },
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",

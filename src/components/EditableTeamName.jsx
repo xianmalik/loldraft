@@ -2,56 +2,63 @@
 
 import { Pencil } from "lucide-react";
 import { useState } from "react";
+import { cn } from "@/lib/utils";
 import useDraftStore from "@/stores/draftStore";
 
-export default function EditableTeamName({ side }) {
+// `side` is the team key whose name is shown; `align` is the column it renders in.
+export default function EditableTeamName({ side, align = "left" }) {
   const [isEditing, setIsEditing] = useState(false);
-  const { blueTeamName, redTeamName, setTeamName, user, draftId, draftOwnerId } =
-    useDraftStore();
+  const { blueTeamName, redTeamName, setTeamName, user, draftId, draftOwnerId } = useDraftStore();
   const isReadOnly = Boolean(draftId && user?.id !== draftOwnerId);
 
-  const isBlue = side === "blue";
-  const value = isBlue ? blueTeamName : redTeamName;
-  const accentColor = isBlue ? "blue" : "red";
+  const isRight = align === "right";
+  const value = side === "blue" ? blueTeamName : redTeamName;
+  const placeholder = side === "blue" ? "Blue Team" : "Red Team";
 
   if (isEditing && !isReadOnly) {
     return (
       <input
+        // biome-ignore lint/a11y/noAutofocus: entering edit mode is an explicit user action
         autoFocus
         value={value}
         onChange={(e) => setTeamName(side, e.target.value)}
         onBlur={() => setIsEditing(false)}
-        onKeyDown={(e) => e.key === "Enter" && setIsEditing(false)}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && setIsEditing(false)}
+        onFocus={(e) => e.target.select()}
         maxLength={64}
-        className={`w-full bg-white/5 border-b border-${accentColor}-500 outline-none text-2xl font-black italic tracking-tighter text-${accentColor}-400 placeholder:text-${accentColor}-400/50 px-2 py-1 rounded-t-md ${!isBlue ? "text-right" : ""}`}
-        placeholder={isBlue ? "Blue Team" : "Red Team"}
+        aria-label="Team name"
+        className={cn(
+          "w-full min-w-0 h-8 bg-card border border-input rounded-md px-2 text-lg font-semibold tracking-tight outline-none focus:border-ring",
+          isRight && "text-right"
+        )}
+        placeholder={placeholder}
       />
     );
   }
 
-  return (
-    <div className={`flex items-center group gap-2 ${!isBlue ? "justify-end" : ""}`}>
-      {!isBlue && !isReadOnly && (
-        <button
-          type="button"
-          onClick={() => setIsEditing(true)}
-          className={`transition-opacity p-1 hover:bg-white/5 rounded-md text-${accentColor}-400/50 hover:text-${accentColor}-400`}
-        >
-          <Pencil size={16} />
-        </button>
-      )}
-      <h2 className={`text-2xl font-black italic tracking-tighter text-${accentColor}-400`}>
-        {value}
+  if (isReadOnly) {
+    return (
+      <h2 className={cn("text-lg font-semibold tracking-tight truncate", isRight && "text-right")}>
+        {value || placeholder}
       </h2>
-      {isBlue && !isReadOnly && (
-        <button
-          type="button"
-          onClick={() => setIsEditing(true)}
-          className={`transition-opacity p-1 hover:bg-white/5 rounded-md text-${accentColor}-400/50 hover:text-${accentColor}-400`}
-        >
-          <Pencil size={16} />
-        </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => setIsEditing(true)}
+      title="Rename team"
+      className={cn(
+        "group flex items-center gap-2 min-w-0 h-8 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        isRight && "flex-row-reverse"
       )}
-    </div>
+    >
+      <h2 className="text-lg font-semibold tracking-tight truncate">{value || placeholder}</h2>
+      <Pencil
+        size={13}
+        className="shrink-0 text-faint opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
+      />
+    </button>
   );
 }

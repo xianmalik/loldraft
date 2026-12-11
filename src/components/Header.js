@@ -1,10 +1,19 @@
 "use client";
 
-import { ChevronDown, LogIn, LogOut, Plus, Settings, Shield, User } from "lucide-react";
+import {
+  ChevronDown,
+  Download,
+  FolderOpen,
+  Link2,
+  LogIn,
+  LogOut,
+  Plus,
+  RotateCcw,
+  User,
+} from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,126 +22,184 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+import useDraftStore from "@/stores/draftStore";
 import MyDraftsModal from "./MyDraftsModal";
 
-export default function Header({ user, onLogout, onLoginClick, avatarUrl }) {
+const baseBtn =
+  "inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none";
+const ghostBtn = `${baseBtn} text-muted-foreground hover:text-foreground hover:bg-white/5`;
+const outlineBtn = `${baseBtn} border border-input text-foreground hover:bg-white/5`;
+const primaryBtn = `${baseBtn} bg-primary text-primary-foreground hover:bg-primary/90`;
+
+export default function Header({
+  user,
+  avatarUrl,
+  isReadOnly,
+  onLogout,
+  onLoginClick,
+  onSave,
+  onDownload,
+  onReset,
+  onShare,
+}) {
   const [isDraftsModalOpen, setIsDraftsModalOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const { blueTeamName, redTeamName } = useDraftStore();
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const t = setTimeout(() => setConfirmReset(false), 3000);
+    return () => clearTimeout(t);
+  }, [confirmReset]);
+
+  const handleReset = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setConfirmReset(false);
+    onReset();
+  };
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      await onSave();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <>
-      <header className="z-[100] py-2">
-        <nav className="max-w-[1800px] mx-auto px-4 lg:px-8 h-14 flex items-center justify-between">
-          {/* LOGO */}
-          <div className="flex items-center gap-2 lg:gap-3">
-            <Image
-              src="/assets/img/arena-draft-logo.png"
-              alt="ArenaDraft"
-              width={64}
-              height={64}
-              className="w-12 h-12 lg:w-16 lg:h-16 shrink-0"
-            />
-            <h1 className="text-xl lg:text-2xl font-black italic tracking-tighter text-white uppercase">
-              Arena <span className="text-amber-400">Draft</span>
-            </h1>
+      <header
+        data-export-hide
+        className="sticky top-0 z-[100] border-b bg-background/90 backdrop-blur"
+      >
+        <nav className="max-w-[1600px] mx-auto px-4 lg:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <a href="/" className="flex items-center gap-2.5 shrink-0">
+              <Image
+                src="/assets/img/arena-draft-logo.png"
+                alt=""
+                width={28}
+                height={28}
+                className="w-7 h-7"
+              />
+              <span className="text-[15px] font-semibold tracking-tight">ArenaDraft</span>
+            </a>
+            <span className="hidden md:inline text-faint">/</span>
+            <span className="hidden md:inline text-sm text-muted-foreground font-medium truncate">
+              {blueTeamName} vs {redTeamName}
+            </span>
+            {isReadOnly && (
+              <span className="hidden md:inline text-[11px] font-medium text-muted-foreground border rounded-md px-1.5 py-0.5">
+                View only
+              </span>
+            )}
           </div>
 
-          {/* NAV & LOGIN */}
-          <div className="flex items-center gap-3 lg:gap-8">
-            {/* NEW DRAFT BUTTON */}
-            <Button
-              variant="ghost"
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button
+              type="button"
               onClick={() => (window.location.href = "/")}
-              className="hidden md:flex items-center gap-2 h-9 px-4 rounded-xl border border-blue-500/50 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 hover:text-blue-300 transition-all font-bold text-xs uppercase tracking-widest shadow-[0_0_15px_rgba(59,130,246,0.2)]"
+              className={cn(ghostBtn, "hidden sm:inline-flex")}
             >
-              <Plus size={16} strokeWidth={3} />
-              New Draft
-            </Button>
+              <Plus size={15} />
+              <span className="hidden lg:inline">New</span>
+            </button>
+            {!isReadOnly && (
+              <button
+                type="button"
+                onClick={handleReset}
+                className={cn(ghostBtn, confirmReset && "text-destructive hover:text-destructive")}
+                title="Clear all picks and bans"
+              >
+                <RotateCcw size={15} />
+                <span className={confirmReset ? "inline" : "hidden lg:inline"}>
+                  {confirmReset ? "Confirm reset" : "Reset"}
+                </span>
+              </button>
+            )}
 
-            {/* USER MENU - Using Shadcn DropdownMenu */}
-            <div className="relative">
+            <div className="hidden sm:block w-px h-5 bg-border mx-1.5" />
+
+            <button
+              type="button"
+              onClick={onDownload}
+              className={outlineBtn}
+              title="Export as image"
+            >
+              <Download size={15} />
+              <span className="hidden sm:inline">Export</span>
+            </button>
+            <button type="button" onClick={onShare} className={outlineBtn} title="Share">
+              <Link2 size={15} />
+              <span className="hidden sm:inline">Share</span>
+            </button>
+            {!isReadOnly && (
+              <button type="button" onClick={handleSave} disabled={isSaving} className={primaryBtn}>
+                {isSaving ? "Saving…" : "Save"}
+              </button>
+            )}
+
+            <div className="ml-1.5">
               {user ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      className="h-10 px-2 gap-3 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white/50 hover:text-white transition-all outline-none"
+                    <button
+                      type="button"
+                      className="flex items-center gap-1 rounded-full p-0.5 pr-1 text-muted-foreground hover:text-foreground hover:bg-white/5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <Avatar className="w-7 h-7 border border-white/10">
-                        {avatarUrl && <AvatarImage src={avatarUrl} alt="Avatar" />}
-                        <AvatarFallback className="bg-amber-400 text-slate-900 font-black text-[10px]">
+                      <Avatar className="w-7 h-7">
+                        {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
+                        <AvatarFallback className="bg-secondary text-foreground font-semibold text-xs">
                           {user.email?.[0].toUpperCase()}
                         </AvatarFallback>
                       </Avatar>
-                      <span className="hidden sm:inline font-bold text-xs uppercase tracking-widest">
-                        {user.email?.split("@")[0]}
-                      </span>
-                      <ChevronDown size={14} className="opacity-50" />
-                    </Button>
+                      <ChevronDown size={14} />
+                    </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="end"
-                    className="w-64 mt-2 bg-slate-900/95 backdrop-blur-2xl border-white/10 p-2"
-                  >
-                    <DropdownMenuLabel className="px-3 py-3">
-                      <div className="flex flex-col space-y-1">
-                        <p className="text-[10px] text-white/30 font-bold uppercase tracking-widest">
-                          Logged in as
-                        </p>
-                        <p className="text-xs font-black text-white truncate">{user.email}</p>
-                      </div>
+                  <DropdownMenuContent align="end" className="w-60">
+                    <DropdownMenuLabel className="font-normal">
+                      <p className="text-xs text-muted-foreground">Signed in as</p>
+                      <p className="text-sm font-medium truncate">{user.email}</p>
                     </DropdownMenuLabel>
-                    <DropdownMenuSeparator className="bg-white/5 my-2" />
-
+                    <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onClick={() => (window.location.href = "/profile")}
-                      className="flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white/5 transition-colors group"
+                      className="gap-2.5 cursor-pointer"
                     >
-                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-white transition-all">
-                        <User size={16} />
-                      </div>
-                      <span className="font-bold text-xs uppercase tracking-widest">Profile</span>
+                      <User size={15} className="text-muted-foreground" />
+                      Profile
                     </DropdownMenuItem>
-
                     <DropdownMenuItem
                       onClick={() => setIsDraftsModalOpen(true)}
-                      className="flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white/5 transition-colors group"
+                      className="gap-2.5 cursor-pointer"
                     >
-                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-slate-900 transition-all">
-                        <Shield size={16} />
-                      </div>
-                      <span className="font-bold text-xs uppercase tracking-widest">My Drafts</span>
+                      <FolderOpen size={15} className="text-muted-foreground" />
+                      My drafts
                     </DropdownMenuItem>
-
-                    <DropdownMenuSeparator className="bg-white/5 my-2" />
-
-                    <DropdownMenuItem
-                      onClick={onLogout}
-                      className="flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-red-500/10 transition-colors group"
-                    >
-                      <div className="p-2 rounded-lg bg-red-500/10 text-red-400 group-hover:bg-red-500 group-hover:text-white transition-all">
-                        <LogOut size={16} />
-                      </div>
-                      <span className="font-bold text-xs uppercase tracking-widest text-red-400 group-hover:text-red-300">
-                        Logout
-                      </span>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={onLogout} className="gap-2.5 cursor-pointer">
+                      <LogOut size={15} className="text-muted-foreground" />
+                      Log out
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
-                <Button
-                  variant="ghost"
-                  onClick={onLoginClick}
-                  className="h-9 px-4 text-xs font-black uppercase tracking-[0.2em] text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/40 rounded-xl transition-all flex items-center gap-2 shadow-[0_0_15px_rgba(251,191,36,0.15)]"
-                >
-                  <LogIn size={16} />
-                  Login
-                </Button>
+                <button type="button" onClick={onLoginClick} className={ghostBtn}>
+                  <LogIn size={15} />
+                  <span className="hidden sm:inline">Log in</span>
+                </button>
               )}
             </div>
           </div>
         </nav>
       </header>
 
-      {/* My Drafts Modal */}
       <MyDraftsModal
         isOpen={isDraftsModalOpen}
         onClose={() => setIsDraftsModalOpen(false)}

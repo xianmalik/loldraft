@@ -1,35 +1,65 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  Ban,
-  Check,
-  ChevronRight,
-  Command,
-  RotateCcw,
-  Save,
-  Search,
-  Settings,
-  Swords,
-  X,
-} from "lucide-react";
+import { ArrowRight, Eye, Search, X } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useFilteredChampions } from "@/hooks/useFilteredChampions";
-import { useFearlessLocks } from "@/hooks/useFearlessLocks";
 import { DEBOUNCE_MS, posList } from "@/lib/const";
+import { cn } from "@/lib/utils";
 import useChampionStore from "@/stores/championStore";
 import useDraftStore from "@/stores/draftStore";
-import GameTabs from "@/components/GameTabs";
-import DraftSettingsModal from "@/components/DraftSettingsModal";
 
-export default function ChampionPool({ onSave, onDownload, onReset }) {
+const MAX_GAMES = 5;
+
+function StatusLine({ isReadOnly }) {
+  const { games, currentGameIndex, currentSide, currentSelection, blueTeamName, redTeamName } =
+    useDraftStore();
+  const game = games[currentGameIndex];
+
+  if (isReadOnly) {
+    return (
+      <span className="flex items-center gap-2">
+        <Eye size={14} />
+        Viewing a shared draft
+      </span>
+    );
+  }
+
+  const isComplete = ["blueBan", "redBan", "blue", "red"].every((k) => game?.[k]?.every(Boolean));
+  if (isComplete) return <span>Draft complete</span>;
+
+  const isBan = currentSide.endsWith("Ban");
+  const teamKey = isBan ? currentSide.slice(0, -3) : currentSide;
+  const onBlueSide = (teamKey === "blue") !== Boolean(game?.swapped);
+  const teamName = teamKey === "blue" ? blueTeamName : redTeamName;
+  const occupant = game?.[currentSide]?.[currentSelection];
+
+  return (
+    <span className="flex items-center gap-2 min-w-0">
+      <span
+        className={cn(
+          "w-[7px] h-[7px] rounded-full shrink-0",
+          onBlueSide ? "bg-team-blue" : "bg-team-red"
+        )}
+      />
+      <span className="truncate">
+        <span className="text-foreground font-medium">{teamName}</span>
+        {" · "}
+        {isBan ? "Ban" : "Pick"} {currentSelection + 1}
+        {occupant && (
+          <span className="text-faint"> — replacing {occupant.name || occupant.id}</span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+export default function ChampionPool({ className }) {
   const [inputValue, setInputValue] = useState("");
   const [selectedRole, setSelectedRole] = useState(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isMac, setIsMac] = useState(true);
   const searchInputRef = useRef(null);
   const searchTerm = useDebounce(inputValue, DEBOUNCE_MS.SEARCH);
 
@@ -43,18 +73,43 @@ export default function ChampionPool({ onSave, onDownload, onReset }) {
     draftId,
     draftOwnerId,
     selectChamp,
+    advanceSelection,
     addNextGame,
   } = useDraftStore();
   const { champions, patch } = useChampionStore();
 
   const isReadOnly = Boolean(draftId && user?.id !== draftOwnerId);
   const currentGame = games[currentGameIndex];
-  const { isLocked } = useFearlessLocks(games, currentGameIndex, isFearless);
   const filteredChampions = useFilteredChampions(champions, searchTerm, selectedRole);
-  const lastGame = games[games.length - 1];
-  const canAddNextGame = lastGame?.blue.some(Boolean) || lastGame?.red.some(Boolean);
+
+  // champion id -> reason it can't be picked in the current game
+  const unavailable = useMemo(() => {
+    const map = new Map();
+    if (isFearless) {
+      games.slice(0, currentGameIndex).forEach((g, gi) => {
+        for (const c of [...(g.blue ?? []), ...(g.red ?? [])]) if (c) map.set(c.id, `G${gi + 1}`);
+      });
+    }
+    for (const c of [...(currentGame?.blueBan ?? []), ...(currentGame?.redBan ?? [])]) {
+      if (c) map.set(c.id, "Banned");
+    }
+    for (const c of [...(currentGame?.blue ?? []), ...(currentGame?.red ?? [])]) {
+      if (c) map.set(c.id, "Picked");
+    }
+    return map;
+  }, [games, currentGameIndex, currentGame, isFearless]);
+
+  const totalCount = champions ? Object.keys(champions).length : 0;
+  const isGameFull = currentGame?.blue.every(Boolean) && currentGame?.red.every(Boolean);
+  const showContinue =
+    !isReadOnly &&
+    isFearless &&
+    isGameFull &&
+    games.length < MAX_GAMES &&
+    currentGameIndex === games.length - 1;
 
   useEffect(() => {
+    setIsMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent));
     const handleKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
@@ -65,212 +120,206 @@ export default function ChampionPool({ onSave, onDownload, onReset }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const pick = (key) => {
+    const champ = champions?.[key];
+    if (isReadOnly || !champ || unavailable.has(champ.id)) return false;
+    if (selectChamp(champ, currentSide, currentSelection)) {
+      advanceSelection();
+      return true;
+    }
+    return false;
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === "Escape") {
+      setInputValue("");
+    } else if (e.key === "Enter") {
+      const first = filteredChampions.find(([, c]) => !unavailable.has(c.id));
+      if (first && pick(first[0])) setInputValue("");
+    }
+  };
+
   return (
-    <div className="md:col-span-6 order-1 md:order-2 flex flex-col gap-4">
-      <GameTabs />
-
-      {/* Search Bar + Role Filter + Action Bar */}
-      <div className="flex flex-col md:flex-row items-center gap-3 w-full z-20 relative">
-        <div className="relative group flex-1">
-          <div className="absolute -inset-1 bg-gradient-to-r from-blue-600/20 via-amber-500/20 to-red-600/20 rounded-2xl blur opacity-25 group-focus-within:opacity-100 transition-all duration-500" />
-          <div className="relative flex items-center bg-white/5 backdrop-blur-3xl border border-white/10 rounded-2xl overflow-hidden group-focus-within:border-white/20 transition-all">
-            <div className="pl-4 text-white/20 group-focus-within:text-amber-400 transition-colors">
-              <Search size={18} />
-            </div>
-            <input
-              ref={searchInputRef}
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Search Champions..."
-              className="w-full h-14 bg-transparent border-none focus:ring-0 focus:outline-none text-base font-bold tracking-wider px-3 text-white placeholder:text-white/10"
-            />
-            <div className="flex items-center gap-2 pr-4">
-              <AnimatePresence>
-                {inputValue && (
-                  <motion.button
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.8 }}
-                    onClick={() => setInputValue("")}
-                    className="p-1 hover:bg-white/10 rounded-md text-white/40 hover:text-white transition-colors"
-                  >
-                    <X size={14} />
-                  </motion.button>
-                )}
-              </AnimatePresence>
-              <div className="h-5 w-[1px] bg-white/10" />
-              <div className="flex items-center gap-1 bg-white/5 px-2 py-0.5 rounded border border-white/5 text-[9px] font-black text-white/30 tracking-tighter">
-                <Command size={9} />
-                <span>K</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Role filter */}
-        <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.6)] shrink-0">
-          {posList.map((pos) => (
-            <button
-              type="button"
-              key={pos.value}
-              onClick={() => setSelectedRole(selectedRole === pos.value ? null : pos.value)}
-              title={pos.name}
-              className={`flex items-center justify-center w-10 h-10 rounded-xl transition-all duration-200
-                ${selectedRole === pos.value
-                  ? "bg-amber-400/20 shadow-[0_0_10px_rgba(251,191,36,0.15)]"
-                  : "hover:bg-white/10"}`}
-            >
-              <Image src={pos.img} alt={pos.name} width={22} height={22} className="object-contain" />
-            </button>
-          ))}
-        </div>
-
-        {/* Action bar */}
-        <div className="flex items-center justify-center gap-2 p-1.5 rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.6)] shrink-0 relative w-full md:w-auto">
-          {!isReadOnly && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onReset}
-                className="w-10 h-10 rounded-xl text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-all"
-              >
-                <RotateCcw size={18} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onSave}
-                className="w-10 h-10 rounded-xl text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300 transition-all"
-              >
-                <Save size={18} />
-              </Button>
-              <div className="w-[1px] h-5 bg-white/10 mx-1" />
-            </>
-          )}
-
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setIsSettingsOpen(true)}
-            className="w-10 h-10 rounded-xl text-white/70 hover:bg-white/10 hover:text-white transition-all"
-          >
-            <Settings size={18} />
-          </Button>
-        </div>
+    <section className={cn("flex flex-col min-w-0", className)} aria-label="Champion pool">
+      <div
+        className="flex items-center justify-between gap-4 h-8 mb-3 text-[13px] text-muted-foreground"
+        data-export-hide
+      >
+        <StatusLine isReadOnly={isReadOnly} />
+        {!isReadOnly && (
+          <span className="hidden 2xl:inline text-xs text-faint whitespace-nowrap">
+            Click a champion, or drag it onto any slot
+          </span>
+        )}
       </div>
 
-      {/* Champion pool grid */}
-      <div className="bg-white/5 border border-white/10 rounded-2xl backdrop-blur-3xl relative overflow-hidden z-10 flex-1 flex flex-col max-h-[700px]">
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-amber-500/50 to-transparent" />
-        <ScrollArea className="flex-1 w-full">
-          <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 p-4">
-            <AnimatePresence mode="popLayout">
+      <div className="flex flex-col sm:flex-row gap-2.5 mb-3" data-export-hide>
+        <label className="w-full sm:flex-1 shrink-0 flex items-center gap-2.5 h-10 px-3 rounded-[9px] bg-card border focus-within:border-ring transition-colors">
+          <Search size={16} className="text-faint shrink-0" />
+          <input
+            ref={searchInputRef}
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Search champions"
+            aria-label="Search champions"
+            className="flex-1 min-w-0 bg-transparent outline-none text-sm placeholder:text-faint"
+          />
+          {inputValue ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => {
+                setInputValue("");
+                searchInputRef.current?.focus();
+              }}
+              className="p-1 rounded text-faint hover:text-foreground"
+            >
+              <X size={14} />
+            </button>
+          ) : (
+            <kbd className="hidden sm:inline font-mono text-[11px] text-muted-foreground border border-input rounded-[5px] px-1.5 leading-[18px]">
+              {isMac ? "⌘K" : "Ctrl K"}
+            </kbd>
+          )}
+        </label>
+
+        <fieldset
+          aria-label="Filter by role"
+          className="flex items-center gap-0.5 p-[3px] rounded-[9px] bg-card border self-start sm:self-auto"
+        >
+          <button
+            type="button"
+            aria-pressed={selectedRole === null}
+            onClick={() => setSelectedRole(null)}
+            className={cn(
+              "h-8 px-2.5 rounded-md text-xs font-medium transition-colors",
+              selectedRole === null
+                ? "bg-secondary text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            All
+          </button>
+          {posList.map((pos) => {
+            const active = selectedRole === pos.value;
+            return (
+              <button
+                type="button"
+                key={pos.value}
+                aria-pressed={active}
+                onClick={() => setSelectedRole(active ? null : pos.value)}
+                title={pos.name}
+                className={cn(
+                  "grid place-items-center w-[34px] h-8 rounded-md transition-colors",
+                  active ? "bg-secondary" : "hover:bg-white/5"
+                )}
+              >
+                <Image
+                  src={pos.img}
+                  alt={pos.name}
+                  width={18}
+                  height={18}
+                  className={cn(
+                    "object-contain grayscale brightness-[1.8] transition-opacity",
+                    active ? "opacity-100" : "opacity-50"
+                  )}
+                />
+              </button>
+            );
+          })}
+        </fieldset>
+      </div>
+
+      <div className="bg-card border rounded-xl overflow-hidden">
+        <ScrollArea className="h-[min(62vh,640px)] min-h-[360px] xl:h-[calc(100vh-17rem)] xl:max-h-[760px]">
+          {filteredChampions.length === 0 ? (
+            <div className="h-60 grid place-items-center text-sm text-muted-foreground">
+              {champions ? `No champions match “${inputValue}”` : "Loading champions…"}
+            </div>
+          ) : (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-x-2.5 gap-y-3.5 p-4">
               {filteredChampions.map(([key, champ]) => {
-                const isBanned = [
-                  ...(currentGame?.blueBan ?? []),
-                  ...(currentGame?.redBan ?? []),
-                ].some((s) => s?.id === champ.id);
-                const isPicked = [
-                  ...(currentGame?.blue ?? []),
-                  ...(currentGame?.red ?? []),
-                ].some((s) => s?.id === champ.id);
-                const isFearlessBanned = isLocked(champ.id);
-                const isUnavailable = isBanned || isPicked || isFearlessBanned;
-
+                const reason = unavailable.get(champ.id);
+                const disabled = Boolean(reason) || isReadOnly;
                 return (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
+                  <button
+                    type="button"
                     key={champ.id}
-                    draggable={!isUnavailable && !isReadOnly}
-                    onDragStart={(e) => {
-                      if (!isReadOnly && !isUnavailable) {
-                        e.dataTransfer.setData(
-                          "payload",
-                          JSON.stringify({ type: "champion", champKey: key })
-                        );
-                      }
-                    }}
-                    onClick={() => {
-                      if (!isUnavailable && !isReadOnly && champions?.[key]) {
-                        selectChamp(champions[key], currentSide, currentSelection);
-                      }
-                    }}
-                    className={`relative group cursor-pointer aspect-square rounded-2xl overflow-hidden border-2 transition-all duration-500
-                      ${isUnavailable || isReadOnly
-                        ? "cursor-not-allowed scale-95 border-transparent"
-                        : "border-white/5 hover:border-amber-400/50 hover:shadow-[0_0_30px_rgba(251,191,36,0.2)] hover:-translate-y-1"}`}
+                    disabled={disabled}
+                    draggable={!disabled}
+                    onDragStart={(e) =>
+                      e.dataTransfer.setData(
+                        "payload",
+                        JSON.stringify({ type: "champion", champKey: key })
+                      )
+                    }
+                    onClick={() => pick(key)}
+                    title={
+                      reason
+                        ? `${champ.name} — ${reason === "Banned" || reason === "Picked" ? reason.toLowerCase() : `used in game ${reason.slice(1)}`}`
+                        : champ.name
+                    }
+                    className="group relative flex flex-col items-center gap-1.5 min-w-0 outline-none disabled:cursor-not-allowed"
                   >
-                    <Image
-                      src={`https://ddragon.leagueoflegends.com/cdn/${patch}/img/champion/${champ.id}.png`}
-                      alt={champ.name}
-                      fill
-                      sizes="(max-width: 640px) 22vw, (max-width: 1280px) 15vw, 10vw"
-                      className={`object-cover transition-transform duration-700 group-hover:scale-110 ${isUnavailable ? "grayscale opacity-30" : ""}`}
-                    />
-
-                    {isBanned && (
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-                          <Ban className="text-red-600 w-8 h-8 stroke-[3px] drop-shadow-[0_0_8px_rgba(220,38,38,0.8)]" />
-                        </motion.div>
-                      </div>
-                    )}
-
-                    {isPicked && (
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-                          <Check className="text-emerald-500 w-10 h-10 stroke-[4px] drop-shadow-[0_0_10px_rgba(16,185,129,0.8)]" />
-                        </motion.div>
-                      </div>
-                    )}
-
-                    {isFearlessBanned && (
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-                          <Swords className="text-amber-400 w-8 h-8 stroke-[3px] drop-shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
-                        </motion.div>
-                      </div>
-                    )}
-
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-2 text-center">
-                      <p className="text-[10px] font-black text-white italic tracking-widest w-full uppercase">
-                        {champ.name}
-                      </p>
+                    <div
+                      className={cn(
+                        "relative w-full aspect-square rounded-lg overflow-hidden border border-transparent transition-colors",
+                        !disabled &&
+                          "group-hover:border-white/50 group-focus-visible:border-white/70"
+                      )}
+                    >
+                      <Image
+                        src={`https://ddragon.leagueoflegends.com/cdn/${patch}/img/champion/${champ.id}.png`}
+                        alt=""
+                        fill
+                        sizes="80px"
+                        className={cn("object-cover", reason && "grayscale opacity-25")}
+                      />
+                      {reason && (
+                        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[10px] font-medium leading-4 px-1.5 rounded bg-background/85 border border-input whitespace-nowrap">
+                          {reason}
+                        </span>
+                      )}
                     </div>
-                  </motion.div>
+                    <span
+                      className={cn(
+                        "text-xs max-w-full truncate transition-colors",
+                        reason ? "text-faint" : "text-muted-foreground group-hover:text-foreground"
+                      )}
+                    >
+                      {champ.name}
+                    </span>
+                  </button>
                 );
               })}
-            </AnimatePresence>
-          </div>
+            </div>
+          )}
         </ScrollArea>
       </div>
 
-      {/* Proceed to next game */}
-      {!isReadOnly &&
-        isFearless &&
-        canAddNextGame &&
-        games.length < 5 &&
-        currentGameIndex === games.length - 1 && (
-          <button
-            type="button"
-            onClick={addNextGame}
-            className="w-full py-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 text-amber-400 font-black text-xs uppercase tracking-widest hover:bg-amber-500/10 transition-all flex items-center justify-center gap-2"
-          >
-            <Swords size={14} />
-            Proceed to Game {games.length + 1}
-            <ChevronRight size={14} />
-          </button>
-        )}
+      <div
+        className="flex items-center justify-between gap-4 mt-2.5 text-xs text-faint"
+        data-export-hide
+      >
+        <span>
+          {totalCount} champions
+          {unavailable.size > 0 && ` · ${unavailable.size} unavailable`}
+        </span>
+        {isFearless && currentGameIndex > 0 && <span>G1, G2… = picked in an earlier game</span>}
+      </div>
 
-      {/* Settings Modal */}
-      <DraftSettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        onDownload={onDownload}
-      />
-    </div>
+      {showContinue && (
+        <button
+          type="button"
+          onClick={addNextGame}
+          data-export-hide
+          className="mt-4 w-full h-10 rounded-lg border border-input text-[13px] font-medium hover:bg-white/5 transition-colors flex items-center justify-center gap-2"
+        >
+          Continue to game {games.length + 1}
+          <ArrowRight size={14} />
+        </button>
+      )}
+    </section>
   );
 }
