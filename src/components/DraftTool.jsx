@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import AuthModal from "@/components/AuthModal";
 import ChampionPool from "@/components/ChampionPool";
+import DraftSettingsModal from "@/components/DraftSettingsModal";
 import DraftSidebar from "@/components/DraftSidebar";
+import GameTabs from "@/components/GameTabs";
 import Header from "@/components/Header";
 import { CANVAS, DRAFT_LIMITS } from "@/lib/const";
 import { createClient } from "@/lib/supabaseClient";
@@ -17,6 +19,7 @@ export default function DraftTool() {
   const pageRef = useRef(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isLoadingDraft, setIsLoadingDraft] = useState(false);
+  const [isShareOpen, setIsShareOpen] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(null);
 
   const {
@@ -32,8 +35,6 @@ export default function DraftTool() {
     isFearless,
     blueTeamName,
     redTeamName,
-    draftMode,
-    setDraftMode,
     loadDraftData,
     resetDraft,
   } = useDraftStore();
@@ -185,8 +186,20 @@ export default function DraftTool() {
       backgroundColor: CANVAS.BG_COLOR,
       scale: CANVAS.SCALE,
       onclone: (clonedDoc) => {
-        const header = clonedDoc.querySelector("header");
-        if (header) header.style.display = "none";
+        for (const el of clonedDoc.querySelectorAll("[data-export-hide]")) {
+          el.style.display = "none";
+        }
+        // Drop editor-only selection state from the image
+        for (const el of clonedDoc.querySelectorAll("[data-active]")) {
+          el.style.borderColor = "hsl(var(--input))";
+          el.style.backgroundColor = el.hasAttribute("data-filled") ? "" : "transparent";
+          if (!el.hasAttribute("data-filled")) el.style.borderStyle = "dashed";
+        }
+        for (const el of clonedDoc.querySelectorAll("[data-export-text]")) {
+          el.textContent = el.dataset.exportText;
+          el.style.color = "hsl(var(--faint))";
+          el.style.fontWeight = "400";
+        }
       },
     });
 
@@ -218,34 +231,37 @@ export default function DraftTool() {
 
   if (isLoadingDraft) {
     return (
-      <div className="min-h-screen bg-[#020617] flex items-center justify-center">
-        <div className="text-white text-2xl font-black italic tracking-widest animate-pulse">
-          Loading Draft...
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <span className="w-4 h-4 rounded-full border-2 border-input border-t-foreground animate-spin" />
+          Loading draft…
         </div>
       </div>
     );
   }
 
   return (
-    <div
-      ref={pageRef}
-      className="min-h-screen bg-[#020617] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-[#020617] to-black text-slate-200 relative"
-    >
+    <div ref={pageRef} className="min-h-screen bg-background">
       <Header
         user={user}
+        avatarUrl={avatarUrl}
+        isReadOnly={isReadOnly}
         onLogout={handleLogout}
         onLoginClick={() => setIsAuthModalOpen(true)}
-        draftMode={draftMode}
-        setDraftMode={setDraftMode}
-        avatarUrl={avatarUrl}
+        onSave={handleSaveDraft}
+        onDownload={handleDownload}
+        onReset={resetDraft}
+        onShare={() => setIsShareOpen(true)}
       />
+      <GameTabs />
 
-      <div className="max-w-[1800px] mx-auto grid grid-cols-1 md:grid-cols-12 gap-6 pt-8 px-4 md:px-8 pb-12 items-stretch">
-        <DraftSidebar side="blue" />
-        <ChampionPool onSave={handleSaveDraft} onDownload={handleDownload} onReset={resetDraft} />
-        <DraftSidebar side="red" />
-      </div>
+      <main className="max-w-[1600px] mx-auto px-4 lg:px-6 py-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[300px_minmax(0,1fr)_300px] gap-x-7 gap-y-8">
+        <DraftSidebar side="blue" className="order-2 md:order-1" />
+        <ChampionPool className="order-1 md:order-3 md:col-span-2 xl:order-2 xl:col-span-1" />
+        <DraftSidebar side="red" className="order-3 md:order-2 xl:order-3" />
+      </main>
 
+      <DraftSettingsModal isOpen={isShareOpen} onClose={() => setIsShareOpen(false)} />
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}

@@ -1,7 +1,8 @@
 import "@/app/globals.css";
-import { Open_Sans as FontSans } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 
-const font = FontSans({ subsets: ["latin"] });
+const fontSans = Inter({ subsets: ["latin"], variable: "--font-sans" });
+const fontMono = JetBrains_Mono({ subsets: ["latin"], weight: ["500"], variable: "--font-mono" });
 
 import type { Metadata } from "next";
 import ChampionDataProvider from "@/components/ChampionDataProvider";
@@ -34,8 +35,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className={font.className}>
+    <html lang="en" className={`dark ${fontSans.variable} ${fontMono.variable}`}>
+      <body className="font-sans">
         <ChampionDataProvider>
           {children}
           <Toaster />

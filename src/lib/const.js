@@ -43,7 +43,7 @@ export const CANVAS = {
   WIDTH: 1920,
   HEIGHT: 1080,
   SCALE: 2,
-  BG_COLOR: "#020617",
+  BG_COLOR: "#0c0c0e",
 };
 
 export const DEBOUNCE_MS = {

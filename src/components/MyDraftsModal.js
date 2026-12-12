@@ -1,14 +1,12 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Calendar, Clock, Globe, Lock, Search, Swords, Trash2 } from "lucide-react";
+import { Globe, Lock, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { formatDate, formatTime } from "../lib/dateUtils";
 import { deleteDraft, getUserDrafts, transformDraftsForModal } from "../lib/drafts";
 import useChampionStore from "../stores/championStore";
 import ChampionAvatar from "./ChampionAvatar";
-import { Input } from "./ui/input";
 import { Modal } from "./ui/modal";
 
 export default function MyDraftsModal({ isOpen, onClose, user }) {
@@ -92,202 +90,122 @@ export default function MyDraftsModal({ isOpen, onClose, user }) {
     window.location.href = `/?draft=${draftId}`;
   };
 
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} title="" className="p-6">
-      {/* Search Bar */}
-      <div className="mb-6">
-        <div className="relative">
-          <Search
-            className="absolute left-3 top-1/2 transform -translate-y-1/2 text-white/30"
-            size={20}
-          />
-          <Input
-            type="text"
-            placeholder="Search drafts by name, team, or champion..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10 bg-white/5 border-white/10 text-white placeholder-white/30 focus:border-blue-500 focus:bg-white/10 transition-all"
-          />
-        </div>
+  const teamRow = (team, dotClass) => (
+    <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1.5 w-24 min-w-0">
+        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
+        <span className="text-xs text-muted-foreground truncate">{team.name}</span>
       </div>
+      <div className="flex-1 grid grid-cols-5 gap-1">
+        {team.champions.map((champion) => (
+          <ChampionAvatar key={champion} championName={champion} size="small" showTooltip={true} />
+        ))}
+        {Array.from({ length: Math.max(0, 5 - team.champions.length) }, (_, i) => (
+          <div
+            key={`empty-${team.champions.length + i}`}
+            className="aspect-square rounded-md border border-dashed border-input"
+          />
+        ))}
+      </div>
+    </div>
+  );
 
-      {/* Drafts List */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="My drafts">
+      <label className="flex items-center gap-2.5 h-10 px-3 mb-5 rounded-lg bg-background border focus-within:border-ring transition-colors">
+        <Search size={16} className="text-faint shrink-0" />
+        <input
+          type="text"
+          placeholder="Search by name, team or champion"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="flex-1 min-w-0 bg-transparent outline-none text-sm placeholder:text-faint"
+        />
+      </label>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
         {isLoading ? (
-          <div className="col-span-full text-center py-12">
-            <div className="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
-              <div className="w-8 h-8 bg-slate-600 rounded-full animate-pulse"></div>
-            </div>
-            <p className="text-white/50 font-medium text-sm">Loading drafts...</p>
+          <div className="col-span-full py-16 flex items-center justify-center gap-3 text-sm text-muted-foreground">
+            <span className="w-4 h-4 rounded-full border-2 border-input border-t-foreground animate-spin" />
+            Loading drafts…
           </div>
         ) : error ? (
-          <div className="col-span-full text-center py-12">
-            <div className="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Swords className="text-red-600" size={32} />
-            </div>
-            <p className="text-red-400 font-medium text-sm">{error}</p>
+          <div className="col-span-full py-16 text-center">
+            <p className="text-sm text-muted-foreground">{error}</p>
             <button
               type="button"
               onClick={fetchUserDrafts}
-              className="mt-4 px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-lg text-blue-400 hover:bg-blue-500/20 transition-all text-xs font-medium"
+              className="mt-4 h-8 px-3 rounded-lg border border-input text-[13px] font-medium hover:bg-white/5 transition-colors"
             >
-              Try Again
+              Try again
             </button>
           </div>
         ) : filteredDrafts.length === 0 ? (
-          <div className="col-span-full text-center py-12">
-            <div className="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Swords className="text-slate-600" size={32} />
-            </div>
-            <p className="text-white/50 font-medium text-sm">
-              {searchQuery ? "No drafts found matching your search" : "No saved drafts"}
+          <div className="col-span-full py-16 text-center">
+            <p className="text-sm font-medium">
+              {searchQuery ? "No drafts match your search" : "No saved drafts yet"}
             </p>
-            <p className="text-white/30 text-xs mt-2">
+            <p className="text-sm text-muted-foreground mt-1">
               {searchQuery
-                ? "Try adjusting your search terms"
-                : "Create your first draft to get started"}
+                ? "Try a different team or champion name."
+                : "Drafts you save will show up here."}
             </p>
           </div>
         ) : (
-          filteredDrafts.map((draft, index) => (
-            <motion.div
+          filteredDrafts.map((draft) => (
+            // biome-ignore lint/a11y/useSemanticElements: card contains a nested delete button, so it can't be an <a>
+            <div
               key={draft.id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
-              className="bg-slate-800/50 border border-white/5 rounded-xl p-4 hover:bg-slate-800/70 hover:border-white/10 transition-all cursor-pointer group"
+              role="link"
+              tabIndex={0}
               onClick={() => handleDraftClick(draft.id)}
+              onKeyDown={(e) =>
+                e.key === "Enter" && e.target === e.currentTarget && handleDraftClick(draft.id)
+              }
+              className="group rounded-lg border bg-background/40 p-4 hover:border-input hover:bg-white/[0.02] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {/* Draft Header */}
-              <div className="mb-3">
-                <div className="flex items-start justify-between mb-1">
-                  <h3 className="text-sm font-black text-white uppercase tracking-tight group-hover:text-blue-400 transition-colors line-clamp-1 flex-1">
-                    {draft.name}
-                  </h3>
-                  <div className="flex items-center gap-1 ml-2">
-                    {draft.isFearless && (
-                      <div
-                        className="flex items-center gap-1 px-2 py-1 rounded bg-amber-500/10 text-amber-400"
-                        title={`Fearless · ${draft.gameCount} game${draft.gameCount !== 1 ? "s" : ""}`}
-                      >
-                        <Swords size={10} />
-                        <span className="text-[8px] font-black uppercase tracking-wider">
-                          G{draft.gameCount}
-                        </span>
-                      </div>
-                    )}
-                    {draft.isPublic ? (
-                      <div
-                        className="flex items-center gap-1 px-2 py-1 rounded bg-emerald-500/10 text-emerald-400"
-                        title="Public"
-                      >
-                        <Globe size={10} />
-                        <span className="text-[8px] font-medium">PUBLIC</span>
-                      </div>
-                    ) : (
-                      <div
-                        className="flex items-center gap-1 px-2 py-1 rounded bg-slate-600/10 text-slate-400"
-                        title="Private"
-                      >
-                        <Lock size={10} />
-                        <span className="text-[8px] font-medium">PRIVATE</span>
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      disabled={deletingId === draft.id}
-                      onClick={(e) => handleDeleteDraft(e, draft.id)}
-                      title="Delete draft"
-                      className={`flex items-center gap-1 px-2 py-1 rounded transition-colors disabled:opacity-50 ${
-                        confirmDeleteId === draft.id
-                          ? "bg-red-500 text-white"
-                          : "bg-white/5 text-white/30 hover:bg-red-500/10 hover:text-red-400"
-                      }`}
-                    >
-                      <Trash2 size={10} />
-                      {confirmDeleteId === draft.id && (
-                        <span className="text-[8px] font-black uppercase tracking-wider">
-                          {deletingId === draft.id ? "..." : "Confirm?"}
-                        </span>
-                      )}
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 text-[10px] text-white/40">
-                  <div className="flex items-center gap-1">
-                    <Calendar size={10} />
-                    <span>{formatDate(draft.createdAt)}</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Clock size={10} />
-                    <span>{formatTime(draft.createdAt)}</span>
-                  </div>
-                </div>
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <h3 className="text-sm font-medium truncate">{draft.name}</h3>
+                <button
+                  type="button"
+                  disabled={deletingId === draft.id}
+                  onClick={(e) => handleDeleteDraft(e, draft.id)}
+                  aria-label="Delete draft"
+                  title="Delete draft"
+                  className={`shrink-0 inline-flex items-center gap-1 h-6 px-1.5 rounded-md text-xs transition-colors disabled:opacity-50 ${
+                    confirmDeleteId === draft.id
+                      ? "bg-destructive text-destructive-foreground"
+                      : "text-faint opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground hover:bg-white/5"
+                  }`}
+                >
+                  <Trash2 size={12} />
+                  {confirmDeleteId === draft.id &&
+                    (deletingId === draft.id ? "Deleting…" : "Delete?")}
+                </button>
               </div>
-
-              {/* Teams */}
-              <div className="space-y-3">
-                {/* Blue Team */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1">
-                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full"></div>
-                    <h4 className="text-[10px] font-bold text-blue-400 uppercase tracking-wider">
-                      {draft.blueTeam.name}
-                    </h4>
-                  </div>
-                  <div className="grid grid-cols-5 gap-1">
-                    {draft.blueTeam.champions.map((champion) => (
-                      <ChampionAvatar
-                        key={champion}
-                        championName={champion}
-                        size="small"
-                        showTooltip={true}
-                      />
-                    ))}
-                    {/* Fill empty slots to maintain 5 columns */}
-                    {Array.from(
-                      { length: Math.max(0, 5 - draft.blueTeam.champions.length) },
-                      (_, i) => draft.blueTeam.champions.length + i
-                    ).map((slotIndex) => (
-                      <div
-                        key={`empty-blue-${slotIndex}`}
-                        className="aspect-square bg-slate-800/50 border border-dashed border-blue-500/20 rounded-lg"
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {/* Red Team */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1">
-                    <div className="w-1.5 h-1.5 bg-red-500 rounded-full"></div>
-                    <h4 className="text-[10px] font-bold text-red-400 uppercase tracking-wider">
-                      {draft.redTeam.name}
-                    </h4>
-                  </div>
-                  <div className="grid grid-cols-5 gap-1">
-                    {draft.redTeam.champions.map((champion) => (
-                      <ChampionAvatar
-                        key={champion}
-                        championName={champion}
-                        size="small"
-                        showTooltip={true}
-                      />
-                    ))}
-                    {/* Fill empty slots to maintain 5 columns */}
-                    {Array.from(
-                      { length: Math.max(0, 5 - draft.redTeam.champions.length) },
-                      (_, i) => draft.redTeam.champions.length + i
-                    ).map((slotIndex) => (
-                      <div
-                        key={`empty-red-${slotIndex}`}
-                        className="aspect-square bg-slate-800/50 border border-dashed border-red-500/20 rounded-lg"
-                      />
-                    ))}
-                  </div>
-                </div>
+              <div className="flex items-center gap-1.5 text-xs text-faint mb-4">
+                <span>
+                  {formatDate(draft.createdAt)} · {formatTime(draft.createdAt)}
+                </span>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1">
+                  {draft.isPublic ? <Globe size={11} /> : <Lock size={11} />}
+                  {draft.isPublic ? "Public" : "Private"}
+                </span>
+                {draft.isFearless && (
+                  <>
+                    <span>·</span>
+                    <span>
+                      Fearless, {draft.gameCount} game{draft.gameCount !== 1 ? "s" : ""}
+                    </span>
+                  </>
+                )}
               </div>
-            </motion.div>
+              <div className="space-y-2">
+                {teamRow(draft.blueTeam, "bg-team-blue")}
+                {teamRow(draft.redTeam, "bg-team-red")}
+              </div>
+            </div>
           ))
         )}
       </div>
