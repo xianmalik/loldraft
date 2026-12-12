@@ -148,7 +148,9 @@ export default function DraftSlot({ side, index, type = "pick", displayAs = "blu
     },
     onDragOver: (e) => e.preventDefault(),
     onDragEnter: () => !isReadOnly && setIsDragOver(true),
-    onDragLeave: () => setIsDragOver(false),
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setIsDragOver(false);
+    },
     onDrop: handleDrop,
   };
 
